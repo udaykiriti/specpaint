@@ -6,3 +6,6 @@
 - Soft-edged erase brush with continuous strokes; per-stroke undo storing only the touched region.
 - Playback from the view's left edge with a moving playhead; save as float WAV.
 - Tests: STFT round trip, band erase removes a tone and leaves another intact, WAV save/load round trip.
+
+## 2. MIT license
+- Added LICENSE (MIT) and a license note in the README.

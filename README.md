@@ -20,3 +20,7 @@ Needs Qt 6.5+. Audio decoding, playback and WAV writing use the bundled `third_p
 - Ctrl+Z: undo a stroke
 - Space: play the edited audio from the left edge of the view
 - Ctrl+S: save as 32-bit float WAV
+
+## License
+
+MIT, see [LICENSE](LICENSE). Bundles [miniaudio](https://miniaud.io) (public domain / MIT-0).
