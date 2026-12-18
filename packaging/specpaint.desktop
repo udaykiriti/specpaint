@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=specpaint
+GenericName=Spectral Audio Editor
+Comment=Paint on the spectrogram to erase or repair sounds: hum, coughs, clicks
+Exec=specpaint %f
+Icon=specpaint
+Terminal=false
+Categories=AudioVideo;Audio;AudioVideoEditing;
+MimeType=audio/x-wav;audio/wav;audio/flac;audio/mpeg;
+Keywords=spectrogram;audio;editor;denoise;hum;repair;spectral;
+StartupWMClass=specpaint

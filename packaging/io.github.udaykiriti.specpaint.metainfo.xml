@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.udaykiriti.specpaint</id>
+  <name>specpaint</name>
+  <summary>Paint on the spectrogram to erase or repair sounds</summary>
+  <metadata_license>MIT</metadata_license>
+  <project_license>MIT</project_license>
+  <developer id="io.github.udaykiriti">
+    <name>udaykiriti</name>
+  </developer>
+  <description>
+    <p>
+      specpaint shows a sound as a spectrogram and lets you paint over what you want gone: a cough,
+      a click, mains hum, a phone ring. Edits keep the original phase, so the result sounds clean.
+    </p>
+    <ul>
+      <li>Harmonic brush: remove a hum and all its overtones in one stroke</li>
+      <li>Repair mode: pull a sound down to the level around it instead of leaving a hole</li>
+      <li>A/B switching between original and edit during playback</li>
+      <li>Stereo files keep their channels; saves 32-bit float WAV</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">specpaint.desktop</launchable>
+  <provides>
+    <binary>specpaint</binary>
+  </provides>
+  <url type="homepage">https://github.com/udaykiriti/specpaint</url>
+  <url type="bugtracker">https://github.com/udaykiriti/specpaint/issues</url>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Hum removed with one harmonic stroke, cough and click repaired</caption>
+      <image>https://raw.githubusercontent.com/udaykiriti/specpaint/master/docs/after.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>The demo clip before editing</caption>
+      <image>https://raw.githubusercontent.com/udaykiriti/specpaint/master/docs/before.png</image>
+    </screenshot>
+  </screenshots>
+  <categories>
+    <category>AudioVideo</category>
+    <category>Audio</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.1.0" date="2026-12-18">
+      <description>
+        <p>First release.</p>
+      </description>
+    </release>
+  </releases>
+</component>

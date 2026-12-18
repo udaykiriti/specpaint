@@ -1,0 +1,82 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check tag matches project version
+        id: version
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          project=$(sed -nE 's/^project\(specpaint VERSION ([0-9.]+).*/\1/p' CMakeLists.txt)
+          if [ "$version" != "$project" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match project(specpaint VERSION $project) in CMakeLists.txt"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build g++ \
+            qt6-base-dev qt6-base-dev-tools qt6-qpa-plugins qt6-wayland \
+            libgl-dev libegl-dev libxkbcommon-dev
+
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+
+      - name: Build
+        run: cmake --build build -j4
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Install into AppDir
+        run: |
+          DESTDIR="$PWD/AppDir" cmake --install build
+          AppDir/usr/bin/specpaint --version
+
+      # needs Qt 6.4+ from the system; the AppImage below bundles Qt instead
+      - name: Tarball
+        run: |
+          name=specpaint-${{ steps.version.outputs.version }}-linux-x86_64
+          mkdir -p dist
+          tar -C AppDir -czf "dist/$name.tar.gz" --transform "s,^usr,$name," usr
+
+      - name: AppImage
+        env:
+          LINUXDEPLOY_OUTPUT_VERSION: ${{ steps.version.outputs.version }}
+          APPIMAGE_EXTRACT_AND_RUN: 1  # no FUSE on the runner
+          EXTRA_PLATFORM_PLUGINS: libqwayland-egl.so;libqwayland-generic.so  # native Wayland, not only XWayland
+        run: |
+          base=https://github.com/linuxdeploy
+          wget -q $base/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
+          wget -q $base/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage
+          chmod +x linuxdeploy-*.AppImage
+          export QMAKE=$(command -v qmake6 || echo /usr/lib/qt6/bin/qmake)
+          ./linuxdeploy-x86_64.AppImage --appimage-extract-and-run --appdir AppDir \
+            --desktop-file AppDir/usr/share/applications/specpaint.desktop \
+            --icon-file AppDir/usr/share/icons/hicolor/scalable/apps/specpaint.svg \
+            --plugin qt --output appimage
+          out=dist/specpaint-${{ steps.version.outputs.version }}-x86_64.AppImage
+          mv specpaint-*.AppImage "$out"
+          "$out" --appimage-extract-and-run --version
+
+      - name: Checksums
+        working-directory: dist
+        run: sha256sum * > SHA256SUMS && cat SHA256SUMS
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --title "specpaint ${{ steps.version.outputs.version }}" --generate-notes

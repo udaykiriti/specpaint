@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <rect width="64" height="64" rx="12" fill="#121216"/>
+  <g stroke-linecap="round" stroke-width="4">
+    <line x1="10" y1="48" x2="54" y2="48" stroke="#57106e"/>
+    <line x1="10" y1="40" x2="54" y2="40" stroke="#bc3754"/>
+    <line x1="10" y1="32" x2="54" y2="32" stroke="#f98e09"/>
+    <line x1="10" y1="24" x2="54" y2="24" stroke="#fcffa4"/>
+    <line x1="10" y1="16" x2="54" y2="16" stroke="#f98e09"/>
+  </g>
+  <!-- the painted-out gap -->
+  <rect x="30" y="10" width="10" height="44" rx="5" fill="#121216"/>
+  <path d="M44 6 l8 8 -16 30 -6 2 2 -6z" fill="#d6d6dc"/>
+</svg>

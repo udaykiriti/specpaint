@@ -25,3 +25,8 @@
 - Redo (Ctrl+Shift+Z); undo steps swap values so the same step undoes and redoes.
 - `--version` / `--help`.
 - Demo clip is stereo; `ui_strokes` now checks repair, the exported WAV (hum down ~38 dB, music intact, 2 channels) and redo.
+
+## 5. Release workflow
+- Version 0.1.0; install rules for the binary, desktop file, icon and AppStream metainfo (validated with desktop-file-validate and appstreamcli).
+- CI on Ubuntu 24.04 (g++ and clang++, Qt 6.4): build, tests including the offscreen UI test, install check.
+- Release on `v*` tags: checks the tag against the project version, then publishes a tarball, an AppImage with Qt bundled (X11 and Wayland) and SHA256SUMS.
