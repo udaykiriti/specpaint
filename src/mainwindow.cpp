@@ -19,7 +19,7 @@
 #include <QToolBar>
 #include <algorithm>
 
-static const char* kHint = "Drag: erase   Shift+drag: erase with harmonics   Ctrl+wheel: zoom   Space: play   B: A/B original";
+static const char* kHint = "Drag: erase   R: repair mode   Shift+drag: with harmonics   Ctrl+wheel: zoom   Space: play   B: A/B original";
 
 MainWindow::MainWindow() {
     QFile qss(":/style.qss");
@@ -42,6 +42,7 @@ MainWindow::MainWindow() {
     file->addAction(tr("&Quit"), QKeySequence::Quit, this, &QWidget::close);
     auto* edit = menuBar()->addMenu(tr("&Edit"));
     edit->addAction(tr("&Undo stroke"), QKeySequence::Undo, view_, &SpectrogramView::undo);
+    edit->addAction(tr("&Redo stroke"), QKeySequence::Redo, view_, &SpectrogramView::redo);
 
     auto* tb = addToolBar(tr("Tools"));
     tb->setMovable(false);
@@ -57,6 +58,11 @@ MainWindow::MainWindow() {
         if (player_.playing()) startPlayback(player_.position());
     });
     tb->addSeparator();
+    auto* repairAct = tb->addAction(tr("Repair"));
+    repairAct->setCheckable(true);
+    repairAct->setShortcut(Qt::Key_R);
+    repairAct->setToolTip(tr("Strokes pull sounds down to the level around them instead of erasing, so no silent hole is left (R)"));
+    connect(repairAct, &QAction::toggled, view_, &SpectrogramView::setRepairMode);
     auto* logAct = tb->addAction(tr("Log frequency"));
     logAct->setCheckable(true);
     logAct->setChecked(true);
@@ -110,10 +116,10 @@ MainWindow::MainWindow() {
 }
 
 bool MainWindow::loadFile(const QString& path) {
-    std::vector<float> pcm;
+    Channels pcm;
     unsigned rate = 0;
     std::string err;
-    if (!loadMono(path.toStdString(), pcm, rate, err)) {
+    if (!loadAudio(path.toStdString(), pcm, rate, err)) {
         QMessageBox::warning(this, tr("Open failed"), tr("%1: %2").arg(path, QString::fromStdString(err)));
         return false;
     }
@@ -121,13 +127,24 @@ bool MainWindow::loadFile(const QString& path) {
     pcm_ = std::move(pcm);
     rate_ = rate;
     path_ = path;
-    view_->setSpectrogram(stft(pcm_));
+    specs_.clear();
+    if (pcm_.size() == 1) {
+        view_->setSpectrogram(stft(pcm_[0]));
+    } else {
+        // shortcut: keeps one STFT per channel plus a display mix (~130 MB per channel-minute at 44.1 kHz); stream if files get long.
+        std::vector<float> mix(pcm_[0].size(), 0.0f);
+        for (const auto& c : pcm_) {
+            specs_.push_back(stft(c));
+            for (size_t i = 0; i < mix.size(); i++) mix[i] += c[i] / float(pcm_.size());
+        }
+        view_->setSpectrogram(stft(mix));
+    }
     // short clips fill the window instead of being a thin strip
     view_->setZoom(std::max(1.0, scroll_->viewport()->width() / double(view_->spectrogram().frames)));
     stale_ = true;
     saveAct_->setEnabled(true);
     playAct_->setEnabled(true);
-    setWindowTitle(QFileInfo(path).fileName() + " - specpaint");
+    setWindowTitle(QString("%1 (%2 ch, %3 Hz) - specpaint").arg(QFileInfo(path).fileName()).arg(pcm_.size()).arg(rate_));
     return true;
 }
 
@@ -145,14 +162,18 @@ void MainWindow::dropEvent(QDropEvent* e) {
     if (!urls.isEmpty() && urls.first().isLocalFile()) loadFile(urls.first().toLocalFile());
 }
 
-// shortcut: full resynthesis on the UI thread (~1 s for a few minutes of audio); resynth only dirty frames if it lags.
-const std::vector<float>& MainWindow::synth() {
+// shortcut: full resynthesis on the UI thread (~1 s per channel for a few minutes of audio); resynth only dirty frames if it lags.
+const Channels& MainWindow::synth() {
     if (stale_) {
-        out_ = istft(view_->spectrogram(), view_->mask(), pcm_.size());
+        out_.resize(pcm_.size());
+        for (size_t c = 0; c < pcm_.size(); c++)
+            out_[c] = istft(specs_.empty() ? view_->spectrogram() : specs_[c], view_->mask(), pcm_[c].size());
         stale_ = false;
     }
     return out_;
 }
+
+bool MainWindow::exportWav(const QString& path) { return saveWav(path.toStdString(), synth(), rate_); }
 
 bool MainWindow::startPlayback(size_t startSample) {
     if (!player_.play(abAct_->isChecked() ? pcm_ : synth(), rate_, startSample)) {
@@ -178,7 +199,7 @@ void MainWindow::save() {
     const QString def = fi.dir().filePath(fi.completeBaseName() + "-edited.wav");
     const QString path = QFileDialog::getSaveFileName(this, tr("Save edited audio"), def, tr("WAV (*.wav)"));
     if (path.isEmpty()) return;
-    if (!saveWav(path.toStdString(), synth(), rate_))
+    if (!exportWav(path))
         QMessageBox::warning(this, tr("Save failed"), tr("Could not write %1").arg(path));
     else
         statusBar()->showMessage(tr("Saved %1").arg(path), 5000);

@@ -18,3 +18,10 @@
 - Time zoom (Ctrl+wheel); short clips fill the window; brush preview under the cursor; drag and drop and a file argument.
 - Minimal dark style sheet (src/style.qss, compiled in as a Qt resource).
 - MainWindow moved to its own files; `shots` tool renders docs/ screenshots and a demo clip and runs as the `ui_strokes` test.
+
+## 4. Repair mode, stereo, redo
+- Repair mode (R): on release, a stroke's cells are pulled down to their bin's level in the untouched frames on either side, interpolated across the stroke; never boosts, keeps phase (src/repair.*).
+- Stereo and multichannel files keep their channels: one STFT per channel, a mono mix for display, one shared mask; playback and WAV export are multichannel.
+- Redo (Ctrl+Shift+Z); undo steps swap values so the same step undoes and redoes.
+- `--version` / `--help`.
+- Demo clip is stereo; `ui_strokes` now checks repair, the exported WAV (hum down ~38 dB, music intact, 2 channels) and redo.

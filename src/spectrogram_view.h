@@ -19,10 +19,12 @@ public:
     void setDepthDb(int db);
     void setLogScale(bool on);
     void setHarmonics(int n) { harmonics_ = n; }
+    void setRepairMode(bool on) { repair_ = on; }
     void setZoom(double pxPerFrame);
     double zoom() const { return zoom_; }
     void setPlayhead(int frame);
     bool undo();
+    bool redo();
     double yOfBin(double bin) const;  // continuous bin index -> widget y
 
 signals:
@@ -42,6 +44,7 @@ private:
         QRect box;  // x = frame, y = bin
         std::vector<float> old;
     };
+    void swapStep(UndoStep& step);
     void buildRows();
     void renderColumns(int f0, int f1);
     // One brush imprint. halfBins == 0: a radius_ circle in pixels. Otherwise the vertical
@@ -60,13 +63,13 @@ private:
     Spectrogram spec_;
     std::vector<float> mask_;
     std::vector<float> committed_;  // mask_ as of the last finished stroke; source of undo data
-    std::vector<UndoStep> undo_;
+    std::vector<UndoStep> undo_, redo_;
     std::vector<int> rowLo_, rowHi_;  // image row -> bin range [lo, hi) it shows
     QImage image_;
     float floorDb_ = -90, rangeDb_ = 90, floorGain_ = 0;
     double zoom_ = 1;
     int radius_ = 12, playhead_ = -1, harmonics_ = 10;
-    bool logScale_ = true, stroking_ = false, harmonic_ = false, hover_ = false, hoverShift_ = false;
+    bool logScale_ = true, repair_ = false, stroking_ = false, harmonic_ = false, hover_ = false, hoverShift_ = false;
     QPointF last_, hoverPos_;
     QRect strokeBox_;
 };

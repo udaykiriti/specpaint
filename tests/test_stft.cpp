@@ -1,4 +1,5 @@
 #include "audio.h"
+#include "repair.h"
 #include "stft.h"
 
 #include <cmath>
@@ -44,15 +45,36 @@ int main() {
     std::printf("5 kHz kept %g, 1 kHz kept %g\n", hiRatio, loRatio);
     CHECK(hiRatio < 0.01f);
     CHECK(std::abs(loRatio - 1) < 0.01f);
-    // 3. WAV save then load returns the same samples and rate.
+    // 3. Stereo WAV save then load returns the same samples, channels and rate.
     const char* wav = "test_roundtrip.wav";
-    CHECK(saveWav(wav, x, 48000));
-    std::vector<float> back;
+    Channels stereo{x, std::vector<float>(x.rbegin(), x.rend())};
+    CHECK(saveWav(wav, stereo, 48000));
+    Channels back;
     unsigned rate = 0;
     std::string loadErr;
-    CHECK(loadMono(wav, back, rate, loadErr));
-    CHECK(rate == 48000 && back.size() == x.size());
-    for (size_t i = 0; i < x.size(); i++) CHECK(back[i] == x[i]);
+    CHECK(loadAudio(wav, back, rate, loadErr));
+    CHECK(rate == 48000 && back.size() == 2 && back[1].size() == x.size());
+    CHECK(back == stereo);
     std::remove(wav);
+
+    // 4. Repair over a noise burst keeps a steady tone at its level and removes the burst
+    //    instead of leaving a hole.
+    std::vector<float> bed(44100);
+    for (size_t i = 0; i < bed.size(); i++) {
+        bed[i] = float(0.3 * std::sin(2 * std::numbers::pi * 1000 * i / sr));
+        if (i > 20000 && i < 24000) bed[i] += 0.5f * u(rng);
+    }
+    const auto r = stft(bed);
+    std::vector<float> committed(r.data.size(), 1.0f), rmask = committed;
+    const int bf0 = 20000 / r.hop - 1, bf1 = 24000 / r.hop + 2;  // frames that see the burst, plus margin
+    for (int f = bf0; f <= bf1; f++)
+        for (int b = 0; b < r.bins; b++) rmask[size_t(f) * r.bins + b] = 0;  // a full-strength stroke
+    repairToSurroundings(r, committed, rmask, bf0, bf1, 0, r.bins - 1);
+    const int bm = (bf0 + bf1) / 2, noiseBin = int(std::lround(7000 * r.n / sr));
+    const float toneKept = std::abs(r.at(bm, lo)) * rmask[size_t(bm) * r.bins + lo] / std::abs(r.at(bf0 - 6, lo));
+    const float noiseLeft = rmask[size_t(bm) * r.bins + noiseBin];
+    std::printf("repair: tone at %g of its level, burst gain %g\n", toneKept, noiseLeft);
+    CHECK(std::abs(toneKept - 1) < 0.1f);
+    CHECK(noiseLeft < 0.01f);
     std::puts("ok");
 }

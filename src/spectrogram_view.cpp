@@ -1,5 +1,7 @@
 #include "spectrogram_view.h"
 
+#include "repair.h"
+
 #include <QMouseEvent>
 #include <QPainter>
 #include <QWheelEvent>
@@ -36,6 +38,7 @@ void SpectrogramView::setSpectrogram(Spectrogram s) {
     mask_.assign(spec_.data.size(), 1.0f);
     committed_ = mask_;
     undo_.clear();
+    redo_.clear();
     float peak = 1e-9f;
     for (const auto& c : spec_.data) peak = std::max(peak, std::abs(c));
     floorDb_ = 20 * std::log10(peak) - rangeDb_;
@@ -227,16 +230,23 @@ void SpectrogramView::mouseReleaseEvent(QMouseEvent* e) {
     if (e->button() != Qt::LeftButton || !stroking_) return;
     stroking_ = false;
     if (strokeBox_.isEmpty()) return;
-    UndoStep step{strokeBox_, {}};
-    step.old.reserve(size_t(strokeBox_.width()) * strokeBox_.height());
-    for (int f = strokeBox_.left(); f <= strokeBox_.right(); f++)
-        for (int b = strokeBox_.top(); b <= strokeBox_.bottom(); b++) {
+    const QRect& bx = strokeBox_;
+    if (repair_) {
+        repairToSurroundings(spec_, committed_, mask_, bx.left(), bx.right(), bx.top(), bx.bottom());
+        renderColumns(bx.left(), bx.right());
+        update();
+    }
+    UndoStep step{bx, {}};
+    step.old.reserve(size_t(bx.width()) * bx.height());
+    for (int f = bx.left(); f <= bx.right(); f++)
+        for (int b = bx.top(); b <= bx.bottom(); b++) {
             const size_t i = size_t(f) * spec_.bins + b;
             step.old.push_back(committed_[i]);
             committed_[i] = mask_[i];
         }
     undo_.push_back(std::move(step));
     if (undo_.size() > 200) undo_.erase(undo_.begin());
+    redo_.clear();
     emit edited();
 }
 
@@ -252,18 +262,33 @@ void SpectrogramView::leaveEvent(QEvent*) {
     updateAround(hoverPos_);
 }
 
-bool SpectrogramView::undo() {
-    if (undo_.empty() || stroking_) return false;
-    const UndoStep step = std::move(undo_.back());
-    undo_.pop_back();
+// Exchanges the mask values in step.box with the ones stored in the step, so the same
+// step undoes and then redoes.
+void SpectrogramView::swapStep(UndoStep& step) {
     size_t k = 0;
     for (int f = step.box.left(); f <= step.box.right(); f++)
         for (int b = step.box.top(); b <= step.box.bottom(); b++) {
             const size_t i = size_t(f) * spec_.bins + b;
-            mask_[i] = committed_[i] = step.old[k++];
+            std::swap(mask_[i], step.old[k++]);
+            committed_[i] = mask_[i];
         }
     renderColumns(step.box.left(), step.box.right());
     update();
     emit edited();
+}
+
+bool SpectrogramView::undo() {
+    if (undo_.empty() || stroking_) return false;
+    redo_.push_back(std::move(undo_.back()));
+    undo_.pop_back();
+    swapStep(redo_.back());
+    return true;
+}
+
+bool SpectrogramView::redo() {
+    if (redo_.empty() || stroking_) return false;
+    undo_.push_back(std::move(redo_.back()));
+    redo_.pop_back();
+    swapStep(undo_.back());
     return true;
 }

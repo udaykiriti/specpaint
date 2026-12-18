@@ -3,9 +3,12 @@
 #include "audio.h"
 #include "mainwindow.h"
 #include "spectrogram_view.h"
+#include "stft.h"
 
+#include <QAction>
 #include <QApplication>
 #include <QDir>
+#include <QFile>
 #include <QMouseEvent>
 #include <QSpinBox>
 #include <cmath>
@@ -21,8 +24,8 @@
         }                                                                                 \
     } while (0)
 
-// A short melody with mains hum, a cough-like burst and a click: the messes specpaint is for.
-static std::vector<float> makeDemo(unsigned sr) {
+// A short stereo melody with mains hum, a cough-like burst and a click: the messes specpaint is for.
+static Channels makeDemo(unsigned sr) {
     const double pi = std::numbers::pi;
     const double notes[] = {220, 277.18, 329.63, 440, 329.63, 277.18, 246.94, 220};
     std::mt19937 rng(7);
@@ -36,11 +39,13 @@ static std::vector<float> makeDemo(unsigned sr) {
         double v = 0;
         for (int h = 1; h <= 8; h++) v += env * 0.25 / h * std::sin(2 * pi * f0 * h * t);
         for (int h = 1; h <= 8; h++) v += 0.03 / h * std::sin(2 * pi * 60 * h * t);
-        if (t > 3.0 && t < 3.25) v += 0.4 * noise(rng) * std::sin(pi * (t - 3.0) / 0.25);
+        if (t > 3.3 && t < 3.55) v += 0.4 * noise(rng) * std::sin(pi * (t - 3.3) / 0.25);
         if (t > 4.6 && t < 4.602) v += 0.8 * noise(rng);
         x[i] = float(0.6 * v);
     }
-    return x;
+    std::vector<float> right(x.size());
+    for (size_t i = 0; i < x.size(); i++) right[i] = 0.8f * x[i];
+    return {x, right};
 }
 
 static void send(QWidget* w, QEvent::Type type, QPointF p, Qt::MouseButton button, Qt::MouseButtons buttons,
@@ -85,25 +90,57 @@ int main(int argc, char** argv) {
     // Shift+drag along the 60 Hz hum erases it and all its harmonics in one stroke.
     const double humY = v->yOfBin(60.0 * s.n / sr + 0.5);
     drag(v, {1, humY}, {v->width() - 1.0, humY}, Qt::ShiftModifier);
-    // A wide vertical stroke removes the cough; a thin one removes the click.
-    w.findChild<QSpinBox*>("brush")->setValue(30);
-    drag(v, {xAt(3.125), 0}, {xAt(3.125), double(v->height())});
-    w.findChild<QSpinBox*>("brush")->setValue(8);
-    drag(v, {xAt(4.601), 0}, {xAt(4.601), double(v->height())});
-    w.findChild<QSpinBox*>("brush")->setValue(12);
-
     const auto erased = std::count_if(v->mask().begin(), v->mask().end(), [](float m) { return m < 0.01f; });
     std::printf("erased cells: %lld\n", (long long)erased);
     CHECK(erased > 1000);
 
-    // Hover with Shift over the 4th harmonic so the screenshot shows the harmonic brush preview.
+    // Repair mode: the cough and the click are pulled down to the music around them, no hole.
+    QAction* repair = nullptr;
+    for (QAction* a : w.findChildren<QAction*>())
+        if (a->text() == "Repair") repair = a;
+    CHECK(repair);
+    repair->setChecked(true);
+    w.findChild<QSpinBox*>("brush")->setValue(30);
+    drag(v, {xAt(3.425), 0}, {xAt(3.425), double(v->height())});
+    w.findChild<QSpinBox*>("brush")->setValue(8);
+    drag(v, {xAt(4.601), 0}, {xAt(4.601), double(v->height())});
+    w.findChild<QSpinBox*>("brush")->setValue(12);
+    repair->setChecked(false);
+    auto binOf = [&](double hz) { return int(std::lround(hz * s.n / sr)); };
+    auto maskAt = [&](double sec, double hz) { return v->mask()[size_t(sec * sr / s.hop) * s.bins + binOf(hz)]; };
+    std::printf("cough: note harmonic kept %g, noise at 8 kHz %g\n", maskAt(3.425, 659.26), maskAt(3.425, 8000));
+    CHECK(maskAt(3.425, 659.26) > 0.3f);
+    CHECK(maskAt(3.425, 8000) < 0.2f);
+
+    // The exported file keeps both channels, loses the hum and keeps music away from hum harmonics.
+    const QString edited = out.filePath("edited.wav");
+    CHECK(w.exportWav(edited));
+    Channels back, orig = makeDemo(sr);
+    unsigned rate = 0;
+    std::string err;
+    CHECK(loadAudio(edited.toStdString(), back, rate, err));
+    CHECK(back.size() == 2 && rate == sr);
+    const auto se = stft(back[1]), so = stft(orig[1]);
+    auto ratio = [&](double sec, double hz) {
+        const int f = int(sec * sr / s.hop);
+        return std::abs(se.at(f, binOf(hz))) / std::abs(so.at(f, binOf(hz)));
+    };
+    std::printf("export: 60 Hz hum at %g, 660 Hz note at %g\n", ratio(0.4, 60), ratio(0.4, 660));
+    CHECK(ratio(0.4, 60) < 0.1f);
+    CHECK(ratio(0.4, 660) > 0.9f);
+    QFile::remove(edited);
+
+    // Hover with Shift over the 2nd harmonic so the screenshot shows the harmonic brush preview.
     send(v, QEvent::MouseMove, {xAt(1.4), v->yOfBin(120.0 * s.n / sr + 0.5)}, Qt::NoButton, Qt::NoButton, Qt::ShiftModifier);
     app.processEvents();
     CHECK(w.grab().save(out.filePath("after.png")));
 
+    const std::vector<float> edits = v->mask();
+    auto pristine = [&] { return std::all_of(v->mask().begin(), v->mask().end(), [](float m) { return m == 1.0f; }); };
     for (int i = 0; i < 3; i++) CHECK(v->undo());
-    CHECK(!v->undo());
-    CHECK(std::all_of(v->mask().begin(), v->mask().end(), [](float m) { return m == 1.0f; }));
+    CHECK(!v->undo() && pristine());
+    for (int i = 0; i < 3; i++) CHECK(v->redo());
+    CHECK(!v->redo() && v->mask() == edits);
     std::printf("wrote %s\n", qPrintable(out.absolutePath()));
     return 0;
 }
