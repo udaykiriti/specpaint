@@ -1,0 +1,20 @@
+/* Minimal dark theme; the accent matches the spectrogram's orange. */
+QMainWindow, QMenu, QMessageBox { background: #121216; color: #d6d6dc; }
+QMenuBar, QToolBar, QStatusBar { background: #1a1a20; color: #d6d6dc; }
+QMenuBar::item:selected, QMenu::item:selected { background: #2c2c36; }
+QMenu { border: 1px solid #2c2c36; padding: 4px; }
+QToolBar { border: none; border-bottom: 1px solid #26262e; padding: 4px 6px; spacing: 6px; }
+QToolBar QLabel { color: #9a9aa6; padding-left: 6px; }
+QToolButton { color: #d6d6dc; padding: 4px 10px; border: 1px solid transparent; border-radius: 4px; }
+QToolButton:hover { background: #2a2a34; }
+QToolButton:checked { background: #f98e09; color: #121216; }
+QToolButton:focus, QSpinBox:focus { border-color: #f98e09; }
+QToolButton:disabled { color: #5a5a66; }
+QSpinBox { background: #22222a; color: #d6d6dc; border: 1px solid #34343e; border-radius: 4px; padding: 2px 4px; }
+QStatusBar { color: #9a9aa6; border-top: 1px solid #26262e; }
+QScrollArea { background: #0a0a0e; }
+QScrollBar:horizontal { background: #121216; height: 10px; }
+QScrollBar::handle:horizontal { background: #3a3a46; border-radius: 4px; min-width: 40px; }
+QScrollBar::handle:horizontal:hover { background: #f98e09; }
+QScrollBar::add-line, QScrollBar::sub-line { width: 0; }
+QToolTip { background: #22222a; color: #d6d6dc; border: 1px solid #34343e; }
