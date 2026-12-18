@@ -30,3 +30,8 @@
 - Version 0.1.0; install rules for the binary, desktop file, icon and AppStream metainfo (validated with desktop-file-validate and appstreamcli).
 - CI on Ubuntu 24.04 (g++ and clang++, Qt 6.4): build, tests including the offscreen UI test, install check.
 - Release on `v*` tags: checks the tag against the project version, then publishes a tarball, an AppImage with Qt bundled (X11 and Wayland) and SHA256SUMS.
+
+## 6. Wayland AppImage fix, checkout v7 (0.1.1)
+- AppImage now bundles Qt's wayland-graphics-integration-client plugins (linuxdeploy-plugin-qt skipped them), so it starts on Wayland without the "wayland-egl" warning.
+- Workflows use actions/checkout@v7 (Node 24), clearing the Node 20 deprecation warning.
+- Version 0.1.1.

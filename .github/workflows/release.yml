@@ -11,7 +11,7 @@ jobs:
   release:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Check tag matches project version
         id: version
@@ -67,7 +67,12 @@ jobs:
           ./linuxdeploy-x86_64.AppImage --appimage-extract-and-run --appdir AppDir \
             --desktop-file AppDir/usr/share/applications/specpaint.desktop \
             --icon-file AppDir/usr/share/icons/hicolor/scalable/apps/specpaint.svg \
-            --plugin qt --output appimage
+            --plugin qt
+          # the Qt plugin skips Wayland's buffer integrations; without them Qt warns on every Wayland start
+          cp -r "$($QMAKE -query QT_INSTALL_PLUGINS)/wayland-graphics-integration-client" AppDir/usr/plugins/
+          ls AppDir/usr/plugins/wayland-graphics-integration-client/*wayland-egl*
+          ./linuxdeploy-x86_64.AppImage --appimage-extract-and-run --appdir AppDir \
+            --deploy-deps-only AppDir/usr/plugins/wayland-graphics-integration-client --output appimage
           out=dist/specpaint-${{ steps.version.outputs.version }}-x86_64.AppImage
           mv specpaint-*.AppImage "$out"
           "$out" --appimage-extract-and-run --version
